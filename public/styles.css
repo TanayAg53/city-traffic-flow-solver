@@ -1,0 +1,392 @@
+:root {
+  --bg-page: #f5f7fb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --border-light: #dce3ee;
+  --navy: #0f294a;
+  --navy-hover: #173a66;
+  --blue: #2563eb;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --green: #15803d;
+  --orange: #d97706;
+  --red: #dc2626;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.app-container {
+  max-width: 1440px;
+}
+
+.app-header {
+  background-color: var(--bg-surface);
+  border-color: var(--border-light) !important;
+}
+
+.app-title {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.app-subtitle {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.preset-select {
+  min-width: 215px;
+}
+
+/* Cards & Stats */
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 4px rgba(15, 41, 74, 0.05);
+}
+
+.stat-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(15, 41, 74, 0.04);
+}
+
+.stat-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.2;
+}
+
+.text-navy {
+  color: var(--navy);
+}
+
+.text-orange {
+  color: var(--orange);
+}
+
+.card-heading {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.sub-heading {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+/* Cytoscape Graph Canvas */
+.cy-canvas {
+  position: relative;
+  width: 100%;
+  min-height: 500px;
+  height: 520px;
+  background-color: #fbfcfe;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+
+@media (max-width: 991.98px) {
+  .cy-canvas {
+    min-height: 360px;
+    height: 360px;
+  }
+}
+
+.cy-empty-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.graph-legend {
+  color: var(--text-muted);
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.legend-junction {
+  background-color: var(--navy);
+}
+
+.legend-known {
+  background-color: #1d4ed8;
+}
+
+.legend-unknown {
+  background-color: var(--orange);
+}
+
+.legend-calculated {
+  background-color: var(--green);
+}
+
+.legend-inconsistent {
+  background-color: var(--red);
+}
+
+.selection-panel {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.86rem;
+}
+
+/* Buttons & Controls */
+.btn-navy {
+  background-color: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+.btn-navy:hover,
+.btn-navy:focus {
+  background-color: var(--navy-hover);
+  border-color: var(--navy-hover);
+  color: #ffffff;
+}
+
+.btn-navy:disabled {
+  background-color: #4b6584;
+  border-color: #4b6584;
+  color: #ffffff;
+}
+
+.btn-primary {
+  background-color: var(--blue);
+  border-color: var(--blue);
+}
+
+.btn-outline-primary {
+  color: var(--navy);
+  border-color: var(--border-light);
+}
+
+.btn-outline-primary:hover {
+  background-color: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+.app-select {
+  width: 100%;
+  min-height: 31px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #1e293b;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.25rem;
+}
+
+.app-select:focus {
+  border-color: var(--blue);
+  outline: 0;
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.18);
+}
+
+.feedback-line {
+  min-height: 18px;
+  font-size: 0.82rem;
+  margin: 0 0 6px;
+  font-weight: 500;
+}
+
+.feedback-error {
+  color: var(--red);
+}
+
+.feedback-success {
+  color: var(--green);
+}
+
+.feedback-info {
+  color: var(--blue);
+}
+
+.compact-list-wrap {
+  max-height: 210px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+
+.data-table th {
+  background-color: #f1f5f9;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.data-table td {
+  font-size: 0.84rem;
+  background-color: #ffffff;
+}
+
+.data-table td input.road-flow-edit {
+  min-width: 68px;
+}
+
+.data-table td select.road-type-edit {
+  min-width: 88px;
+}
+
+/* Equations & Matrices */
+.empty-state {
+  background-color: var(--bg-subtle);
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  padding: 18px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.equation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.equation-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.86rem;
+}
+
+.equation-junction-badge {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background-color: #e0e7ff;
+  color: var(--navy);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.matrix-details {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.matrix-details summary {
+  cursor: pointer;
+}
+
+.matrix-table {
+  border-collapse: collapse;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.82rem;
+}
+
+.matrix-table th,
+.matrix-table td {
+  border: 1px solid #cbd5e1;
+  padding: 4px 8px;
+  text-align: right;
+  min-width: 50px;
+}
+
+.matrix-table th {
+  background-color: #f1f5f9;
+  color: var(--navy);
+  text-align: center;
+}
+
+.matrix-table td.rhs-col,
+.matrix-table th.rhs-col {
+  border-left: 2px solid var(--navy);
+  background-color: #f8fafc;
+  font-weight: 700;
+}
+
+/* Status Badges & Alerts */
+.flow-badge {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.flow-badge-known {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+.flow-badge-calculated {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.flow-badge-free {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.flow-badge-error {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.alert-infinite {
+  background-color: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+.d-none {
+  display: none !important;
+}
