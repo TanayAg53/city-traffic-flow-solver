@@ -18,28 +18,27 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- A. Header -->
+  <!-- Header -->
   <header class="app-header border-bottom">
     <div class="container-fluid app-container py-3">
       <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div>
           <h1 class="app-title mb-1">City Traffic Flow Solver</h1>
           <p class="app-subtitle mb-0">
-            Interactive road network modeling and linear system solver using junction conservation and Gaussian Elimination (RREF).
+            Map city intersections, enter known vehicle counts, and estimate missing road traffic in vehicles per hour.
           </p>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <nav class="nav-links d-flex flex-wrap gap-1 me-lg-2" aria-label="Section navigation">
-            <a href="#networkSection" class="btn btn-sm btn-outline-primary">Network &amp; Graph</a>
-            <a href="#equationsSection" class="btn btn-sm btn-outline-primary">Equations</a>
-            <a href="#resultsSection" class="btn btn-sm btn-outline-primary">Results</a>
-            <a href="#verificationSection" class="btn btn-sm btn-outline-primary">Verification</a>
+          <nav class="d-flex flex-wrap gap-1 me-lg-2" aria-label="Quick navigation">
+            <a href="#networkSection" class="btn btn-sm btn-outline-secondary">1. Road Network</a>
+            <a href="#resultsSection" class="btn btn-sm btn-outline-secondary">2. Results</a>
+            <a href="#checkResultsSection" class="btn btn-sm btn-outline-secondary">3. Check Results</a>
           </nav>
 
           <div class="d-flex align-items-center gap-2">
-            <select id="presetSelect" class="app-select preset-select" aria-label="Sample scenarios">
-              <option value="">Load Sample Scenario...</option>
+            <select id="presetSelect" class="app-select preset-select" aria-label="Sample traffic scenarios">
+              <option value="">Try a Sample City...</option>
             </select>
             <button type="button" id="loadPresetBtn" class="btn btn-sm btn-outline-secondary text-nowrap">Load</button>
             <button type="button" id="clearAllBtn" class="btn btn-sm btn-outline-danger text-nowrap">Reset</button>
@@ -50,99 +49,102 @@
   </header>
 
   <main class="container-fluid app-container py-3">
-    <!-- B. Network Statistics -->
-    <section aria-label="Network statistics" class="row g-2 mb-3">
-      <div class="col-4 col-md-4">
+    <!-- Summary Statistics -->
+    <section aria-label="Road network summary" class="row g-2 mb-3">
+      <div class="col-4">
         <div class="stat-card">
-          <span class="stat-label">Total Junctions</span>
-          <strong id="statJunctions" class="stat-value">0</strong>
+          <span class="stat-label">Total Intersections</span>
+          <strong id="statIntersections" class="stat-value">0</strong>
         </div>
       </div>
-      <div class="col-4 col-md-4">
+      <div class="col-4">
         <div class="stat-card">
           <span class="stat-label">Total Roads</span>
           <strong id="statRoads" class="stat-value">0</strong>
         </div>
       </div>
-      <div class="col-4 col-md-4">
+      <div class="col-4">
         <div class="stat-card">
-          <span class="stat-label">Total Unknown Flows</span>
-          <strong id="statUnknowns" class="stat-value text-orange">0</strong>
+          <span class="stat-label">Roads with Unknown Traffic</span>
+          <strong id="statUnknowns" class="stat-value text-amber">0</strong>
         </div>
       </div>
     </section>
 
-    <!-- C & D. Interactive Traffic Network (Largest Space) + Input Panel -->
+    <!-- Main Workspace: Road Network Visual Centre + Step 1, 2, 3 Controls -->
     <section id="networkSection" class="row g-3 mb-4">
-      <!-- C. Interactive Traffic Network (Cytoscape.js) -->
+      <!-- Visual Road Network Map -->
       <div class="col-12 col-lg-8">
         <div class="surface-card h-100 d-flex flex-column">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <div>
-              <h2 class="card-heading mb-0">Interactive Traffic Network</h2>
+              <h2 class="card-heading mb-0">City Road Network Map</h2>
               <p class="small text-muted mb-0">
-                Scroll to zoom, drag background to pan, or click any junction or road to inspect details.
+                Arrows show traffic direction. Scroll to zoom, drag to move around, or click any intersection or road to inspect it.
               </p>
             </div>
             <div class="d-flex gap-2">
-              <button type="button" id="fitGraphBtn" class="btn btn-sm btn-outline-secondary">Fit Graph</button>
-              <button type="button" id="relayoutGraphBtn" class="btn btn-sm btn-outline-secondary">Auto Layout</button>
+              <button type="button" id="fitGraphBtn" class="btn btn-sm btn-outline-secondary">Fit to Screen</button>
+              <button type="button" id="relayoutGraphBtn" class="btn btn-sm btn-outline-secondary">Auto Arrange</button>
             </div>
           </div>
 
           <div class="graph-legend d-flex flex-wrap gap-3 small mb-2">
-            <span><span class="legend-dot legend-junction"></span>Junction</span>
-            <span><span class="legend-dot legend-known"></span>Known Road</span>
-            <span><span class="legend-dot legend-unknown"></span>Unknown / Free Variable</span>
-            <span><span class="legend-dot legend-calculated"></span>Calculated Flow</span>
-            <span><span class="legend-dot legend-inconsistent"></span>Inconsistent</span>
+            <span><span class="legend-dot legend-intersection"></span>Intersection</span>
+            <span><span class="legend-dot legend-known"></span>Known Traffic</span>
+            <span><span class="legend-dot legend-unknown"></span>Unknown Traffic</span>
+            <span><span class="legend-dot legend-calculated"></span>Calculated Traffic</span>
+            <span><span class="legend-dot legend-conflict"></span>Conflicting Counts</span>
           </div>
 
-          <div id="cyContainer" class="cy-canvas flex-grow-1" aria-label="Interactive traffic network graph">
+          <div id="cyContainer" class="cy-canvas flex-grow-1" aria-label="Interactive city road network map">
             <div id="cyEmptyOverlay" class="cy-empty-overlay">
-              Add junctions and roads on the right (or load a sample scenario) to render the traffic network.
+              Add intersections and roads on the right (or choose a Sample City above) to see your road network here.
             </div>
           </div>
 
-          <!-- Selected Node / Edge Details Panel -->
+          <!-- Selected Item Info -->
           <div id="selectionPanel" class="selection-panel mt-2">
-            <span class="fw-semibold text-white">Selected Element:</span>
+            <span class="fw-semibold text-white">Selected:</span>
             <span id="selectionDetails" class="text-muted ms-1">
-              Click a junction or road on the graph to view its details.
+              Click an intersection or road on the map to view its traffic details.
             </span>
           </div>
         </div>
       </div>
 
-      <!-- D. Network Input Panel & F. Solve Button -->
+      <!-- Steps 1, 2, 3 Controls -->
       <div class="col-12 col-lg-4">
         <div class="surface-card h-100 d-flex flex-column gap-3">
-          <!-- Junction Controls -->
+          <!-- Step 1: Create Your Road Network (Intersections) -->
           <div>
-            <h2 class="card-heading mb-2">Junctions</h2>
-            <form id="junctionForm" class="d-flex gap-2 mb-1" novalidate>
+            <div class="step-label mb-1">Step 1 &bull; Create Your Road Network</div>
+            <h2 class="card-heading mb-1">Intersections</h2>
+            <p class="help-text mb-2">An intersection is a point where roads meet.</p>
+
+            <form id="intersectionForm" class="d-flex gap-2 mb-1" novalidate>
               <input
                 type="text"
-                id="junctionNameInput"
+                id="intersectionNameInput"
                 class="form-control form-control-sm"
-                placeholder="Junction name (e.g. A, B, North_Sq)"
-                aria-label="Junction name"
+                placeholder="Name (e.g. A, Main St, Square 1)"
+                aria-label="Intersection name"
               />
-              <button type="submit" class="btn btn-accent-outline btn-sm text-nowrap">Add Junction</button>
+              <button type="submit" class="btn btn-accent-outline btn-sm text-nowrap">Add Intersection</button>
             </form>
-            <p id="junctionFeedback" class="feedback-line" aria-live="polite"></p>
+            <p id="intersectionFeedback" class="feedback-line" aria-live="polite"></p>
 
             <div class="compact-list-wrap">
               <table class="table table-sm table-bordered align-middle mb-0 data-table">
                 <thead>
                   <tr>
-                    <th style="width: 46px;">ID</th>
-                    <th>Name</th>
+                    <th style="width: 44px;">ID</th>
+                    <th>Intersection Name</th>
                     <th style="width: 128px;">Actions</th>
                   </tr>
                 </thead>
-                <tbody id="junctionsTableBody">
-                  <tr><td colspan="3" class="text-center text-muted py-2">No junctions yet.</td></tr>
+                <tbody id="intersectionsTableBody">
+                  <tr><td colspan="3" class="text-center text-muted py-2">No intersections added yet.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -150,43 +152,52 @@
 
           <hr class="my-0" />
 
-          <!-- Directed Road Controls -->
+          <!-- Step 2: Enter Traffic Information (Roads & Counts) -->
           <div>
-            <h2 class="card-heading mb-2">Directed Roads</h2>
+            <div class="step-label mb-1">Step 2 &bull; Enter Traffic Information</div>
+            <h2 class="card-heading mb-1">Roads &amp; Traffic Counts</h2>
+            <p class="help-text mb-2">
+              A road connects two intersections (or <strong>Outside City</strong> for traffic entering or leaving).
+            </p>
+
             <form id="roadForm" class="row g-2 mb-1" novalidate>
               <div class="col-12">
-                <label for="roadNameInput" class="form-label small fw-semibold mb-1">Road Name / Variable</label>
+                <label for="roadNameInput" class="form-label small fw-semibold mb-1">Road Name</label>
                 <input
                   type="text"
                   id="roadNameInput"
                   class="form-control form-control-sm"
-                  placeholder="e.g. x1 or In_North"
+                  placeholder="e.g. R1, Oak Ave, North Entry"
                 />
               </div>
               <div class="col-6">
-                <label for="roadFromSelect" class="form-label small fw-semibold mb-1">Source Junction</label>
+                <label for="roadFromSelect" class="form-label small fw-semibold mb-1">Starts At</label>
                 <select id="roadFromSelect" class="app-select"></select>
               </div>
               <div class="col-6">
-                <label for="roadToSelect" class="form-label small fw-semibold mb-1">Destination Junction</label>
+                <label for="roadToSelect" class="form-label small fw-semibold mb-1">Ends At</label>
                 <select id="roadToSelect" class="app-select"></select>
               </div>
-              <div class="col-6">
-                <label for="roadTypeSelect" class="form-label small fw-semibold mb-1">Flow Type</label>
+              <div class="col-12">
+                <label for="roadTypeSelect" class="form-label small fw-semibold mb-1">Traffic Count Status</label>
                 <select id="roadTypeSelect" class="app-select">
-                  <option value="unknown">Unknown (variable)</option>
-                  <option value="known">Known (count)</option>
+                  <option value="unknown">Unknown (Estimate missing count)</option>
+                  <option value="known">Known (Enter vehicles per hour)</option>
                 </select>
+                <div class="help-text mt-1">Select Unknown if you do not know the traffic count.</div>
               </div>
-              <div class="col-6">
-                <label for="roadFlowInput" class="form-label small fw-semibold mb-1">Traffic Value</label>
+              <div class="col-12">
+                <label for="roadFlowInput" class="form-label small fw-semibold mb-1">
+                  Traffic Count (vehicles per hour)
+                </label>
                 <input
                   type="text"
                   id="roadFlowInput"
                   class="form-control form-control-sm"
-                  placeholder="e.g. 250"
+                  placeholder="Enter vehicles/hour (e.g. 250)"
                   disabled
                 />
+                <div class="help-text mt-1">Enter the number of vehicles travelling on this road per hour.</div>
               </div>
               <div class="col-12">
                 <button type="submit" class="btn btn-accent-outline btn-sm w-100">Add Road</button>
@@ -199,28 +210,34 @@
                 <thead>
                   <tr>
                     <th>Road</th>
-                    <th>Route</th>
-                    <th>Type</th>
-                    <th>Flow</th>
-                    <th style="width: 66px;">Action</th>
+                    <th>Direction</th>
+                    <th>Status</th>
+                    <th>Vehicles/hr</th>
+                    <th style="width: 68px;">Remove</th>
                   </tr>
                 </thead>
                 <tbody id="roadsTableBody">
-                  <tr><td colspan="5" class="text-center text-muted py-2">No roads yet.</td></tr>
+                  <tr><td colspan="5" class="text-center text-muted py-2">No roads added yet.</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
 
-          <!-- F. Prominent Solve Button -->
+          <!-- Step 3: Calculate Traffic Flow -->
           <div class="mt-auto pt-2 border-top border-dark-subtle">
-            <button type="button" id="solveBtn" class="btn btn-solve w-100 py-2 fw-semibold d-inline-flex justify-content-center align-items-center gap-2">
-              <span id="solveSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-              <span id="solveBtnText">Solve Traffic Flow</span>
+            <div class="step-label mb-1">Step 3 &bull; Calculate Traffic Flow</div>
+            <p class="help-text mb-2">Click Calculate Traffic Flow to estimate missing traffic counts.</p>
+            <button
+              type="button"
+              id="calculateBtn"
+              class="btn btn-solve w-100 py-2 fw-semibold d-inline-flex justify-content-center align-items-center gap-2"
+            >
+              <span id="calculateSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+              <span id="calculateBtnText">Calculate Traffic Flow</span>
             </button>
 
             <div id="errorBox" class="alert alert-danger mt-2 mb-0 py-2 px-3 small d-none" role="alert">
-              <strong>Validation Error:</strong>
+              <strong>Please check your road network:</strong>
               <ul id="errorList" class="mb-0 mt-1 ps-3"></ul>
             </div>
           </div>
@@ -228,72 +245,39 @@
       </div>
     </section>
 
-    <!-- Solution Classification Banner (shown after solve) -->
-    <div id="classificationBannerWrap" class="mb-3 d-none">
+    <!-- Step 4: View Your Results & Check Results -->
+    <div id="statusWrap" class="mb-3 d-none">
       <div id="statusBanner" class="alert mb-2" role="status"></div>
       <div id="warningsBox" class="alert alert-warning mb-0 py-2 px-3 small d-none">
-        <strong>Physical Flow Warning:</strong>
+        <strong>Traffic Direction Note:</strong>
         <ul id="warningsList" class="mb-0 mt-1 ps-3"></ul>
       </div>
     </div>
 
-    <!-- E. Equation Generation & G. Results Table -->
     <div class="row g-3 mb-4">
-      <!-- E. Equation Generation -->
-      <section id="equationsSection" class="col-12 col-lg-5">
-        <div class="surface-card h-100">
-          <h2 class="card-heading mb-1">Generated Conservation Equations</h2>
-          <p class="small text-muted mb-3">
-            Each junction enforces <strong>Total Inflow = Total Outflow</strong>.
-          </p>
-
-          <div id="equationsEmpty" class="empty-state">
-            Click <strong>Solve Traffic Flow</strong> to generate junction conservation equations and matrices.
-          </div>
-
-          <div id="equationsContent" class="d-none">
-            <h3 class="sub-heading">Conservation Form (Inflow = Outflow)</h3>
-            <div id="conservationEqList" class="equation-list mb-3"></div>
-
-            <h3 class="sub-heading">Standard Linear Form (Ax = b)</h3>
-            <div id="standardEqList" class="equation-list mb-3"></div>
-
-            <details class="matrix-details">
-              <summary class="small fw-semibold text-white">View Augmented Matrix [A | b] and RREF</summary>
-              <div class="mt-2">
-                <h4 class="small fw-semibold text-muted mb-1">Augmented Matrix [A | b]</h4>
-                <div id="augmentedMatrixContainer" class="table-responsive mb-3"></div>
-                <h4 class="small fw-semibold text-muted mb-1">Reduced Row Echelon Form (RREF)</h4>
-                <div id="rrefMatrixContainer" class="table-responsive"></div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <!-- G. Results Table -->
+      <!-- Step 4: View Your Results -->
       <section id="resultsSection" class="col-12 col-lg-7">
         <div class="surface-card h-100">
-          <h2 class="card-heading mb-1">Results Table</h2>
+          <div class="step-label mb-1">Step 4 &bull; View Your Results</div>
+          <h2 class="card-heading mb-1">Road Traffic Summary</h2>
           <p class="small text-muted mb-3">
-            Complete breakdown of known, calculated, and free-variable traffic flows.
+            Clear breakdown showing user-entered traffic counts and newly calculated flows in vehicles per hour.
           </p>
 
           <div id="resultsEmpty" class="empty-state">
-            Solve the network to view calculated unknown flows and solution classification.
+            Click <strong>Calculate Traffic Flow</strong> above to view estimated traffic counts for every road.
           </div>
 
           <div id="resultsContent" class="d-none">
-            <p id="solutionExplanation" class="small text-muted mb-2"></p>
+            <p id="resultsExplanation" class="small text-muted mb-2"></p>
             <div class="table-responsive">
               <table class="table table-sm table-bordered align-middle mb-0 data-table">
                 <thead>
                   <tr>
-                    <th>Road ID</th>
-                    <th>Source Junction</th>
-                    <th>Destination Junction</th>
-                    <th>Traffic Flow</th>
-                    <th>Flow Type</th>
+                    <th>Road</th>
+                    <th>From &rarr; To</th>
+                    <th>Traffic Count (vehicles/hour)</th>
+                    <th>Source</th>
                   </tr>
                 </thead>
                 <tbody id="resultsTableBody"></tbody>
@@ -302,39 +286,41 @@
           </div>
         </div>
       </section>
-    </div>
 
-    <!-- H. Verification Section -->
-    <section id="verificationSection" class="surface-card mb-4">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div>
-          <h2 class="card-heading mb-0">Traffic Conservation Verification</h2>
-          <p class="small text-muted mb-0">
-            Verifies Total Incoming Traffic = Total Outgoing Traffic at every junction within numerical tolerance (10<sup>-9</sup>).
-          </p>
+      <!-- Check Results (Simplified Traffic Balance Report) -->
+      <section id="checkResultsSection" class="col-12 col-lg-5">
+        <div class="surface-card h-100">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <div class="step-label mb-1">Check Results</div>
+              <h2 class="card-heading mb-1">Intersection Traffic Balance</h2>
+              <p class="small text-muted mb-0">
+                We check whether the traffic entering each intersection matches the traffic leaving it.
+              </p>
+            </div>
+            <div id="balanceSummary"></div>
+          </div>
+
+          <div id="balanceEmpty" class="empty-state">
+            Run <strong>Calculate Traffic Flow</strong> to check whether every intersection is balanced.
+          </div>
+
+          <div id="balanceContent" class="table-responsive d-none">
+            <table class="table table-sm table-bordered align-middle mb-0 data-table">
+              <thead>
+                <tr>
+                  <th>Intersection</th>
+                  <th class="text-end">Traffic Entering</th>
+                  <th class="text-end">Traffic Leaving</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="balanceTableBody"></tbody>
+            </table>
+          </div>
         </div>
-        <div id="verificationSummary"></div>
-      </div>
-
-      <div id="verificationEmpty" class="empty-state">
-        Run <strong>Solve Traffic Flow</strong> to verify flow conservation at each junction.
-      </div>
-
-      <div id="verificationContent" class="table-responsive d-none">
-        <table class="table table-sm table-bordered align-middle mb-0 data-table">
-          <thead>
-            <tr>
-              <th>Junction</th>
-              <th>Total Incoming Traffic</th>
-              <th>Total Outgoing Traffic</th>
-              <th>Difference</th>
-              <th>Verification Status</th>
-            </tr>
-          </thead>
-          <tbody id="verificationTableBody"></tbody>
-        </table>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js" crossorigin="anonymous"></script>

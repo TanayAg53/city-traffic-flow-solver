@@ -1,10 +1,10 @@
 /**
- * Interactive Cytoscape.js graph controller for the City Traffic Flow Solver.
+ * Interactive Cytoscape.js road network map for the City Traffic Flow Solver.
  */
 (function (global) {
   const EXTERNAL_NODE = "EXTERNAL";
 
-  function formatGraphNumber(value) {
+  function formatCount(value) {
     const num = Number(value);
     if (!Number.isFinite(num)) return String(value ?? "");
     if (Math.abs(num) <= 1e-9) return "0";
@@ -26,7 +26,7 @@
       if (typeof global.cytoscape !== "function") {
         if (this.emptyOverlayEl) {
           this.emptyOverlayEl.textContent =
-            "Cytoscape.js library could not be loaded. Check your network connection or refresh.";
+            "Interactive map library could not be loaded. Check your connection or refresh.";
           this.emptyOverlayEl.classList.remove("d-none");
         }
         return;
@@ -40,11 +40,11 @@
         maxZoom: 2.5,
         style: [
           {
-            selector: 'node[kind="junction"]',
+            selector: 'node[kind="intersection"]',
             style: {
               "shape": "ellipse",
-              "width": 52,
-              "height": 52,
+              "width": 54,
+              "height": 54,
               "background-color": "#121212",
               "border-width": 2.5,
               "border-color": "#ffffff",
@@ -56,14 +56,14 @@
               "text-valign": "center",
               "text-halign": "center",
               "text-wrap": "wrap",
-              "text-max-width": 44,
+              "text-max-width": 46,
             },
           },
           {
-            selector: 'node[kind="external"]',
+            selector: 'node[kind="outside"]',
             style: {
               "shape": "round-rectangle",
-              "width": 34,
+              "width": 52,
               "height": 24,
               "background-color": "#181818",
               "border-width": 1.5,
@@ -107,6 +107,7 @@
             style: {
               "line-color": "#93c5fd",
               "target-arrow-color": "#93c5fd",
+              "line-style": "solid",
               "color": "#ffffff",
             },
           },
@@ -122,6 +123,7 @@
           {
             selector: "edge.calculated",
             style: {
+              "width": 3.4,
               "line-color": "#34d399",
               "target-arrow-color": "#34d399",
               "line-style": "solid",
@@ -129,7 +131,7 @@
             },
           },
           {
-            selector: "edge.inconsistent",
+            selector: "edge.conflict",
             style: {
               "line-color": "#df2531",
               "target-arrow-color": "#df2531",
@@ -157,11 +159,11 @@
 
       this.cy.on("tap", "node", (evt) => {
         const node = evt.target;
-        if (node.data("kind") === "junction") {
-          this.onSelectElement?.({ type: "junction", id: node.id() });
+        if (node.data("kind") === "intersection") {
+          this.onSelectElement?.({ type: "intersection", id: node.id() });
         } else {
           this.onSelectElement?.({
-            type: "external",
+            type: "outside",
             roadId: node.data("roadId"),
           });
         }
@@ -179,21 +181,20 @@
       });
     }
 
-    _computeTopologyKey(junctions, roads) {
-      const jPart = junctions.map((j) => j.id).sort().join(",");
+    _computeTopologyKey(intersections, roads) {
+      const iPart = intersections.map((i) => i.id).sort().join(",");
       const rPart = roads
         .map((r) => `${r.id}:${r.from_junction}->${r.to_junction}`)
         .sort()
         .join(",");
-      return `${jPart}|${rPart}`;
+      return `${iPart}|${rPart}`;
     }
 
     _resolveEdgePresentation(road, solveResult) {
       if (road.is_known) {
         const raw = road.flow;
-        const valText = raw !== null && raw !== undefined && String(raw).trim() !== ""
-          ? formatGraphNumber(raw)
-          : "?";
+        const hasVal = raw !== null && raw !== undefined && String(raw).trim() !== "";
+        const valText = hasVal ? `${formatCount(raw)}/hr` : "Missing";
         return {
           label: `${road.name}: ${valText}`,
           classes: "known",
@@ -202,7 +203,7 @@
 
       if (!solveResult || !solveResult.ok) {
         return {
-          label: `${road.name}: ?`,
+          label: `${road.name}: Unknown`,
           classes: "unknown",
         };
       }
@@ -210,38 +211,45 @@
       if (solveResult.status === "unique" && solveResult.unique_solution) {
         const val = solveResult.unique_solution[road.name];
         return {
-          label: `${road.name} = ${formatGraphNumber(val)}`,
+          label: `${road.name}: ${formatCount(val)}/hr`,
           classes: "calculated",
         };
       }
 
       if (solveResult.status === "infinite" && solveResult.parametric_solution) {
+        const paramInfo = solveResult.parametric_solution.find(
+          (p) => p.variable === road.name
+        );
         const freeNames = (solveResult.free_columns || []).map(
           (idx) => solveResult.variable_names[idx]
         );
-        if (freeNames.includes(road.name)) {
+        const isUniquelyFixed =
+          paramInfo &&
+          !freeNames.includes(road.name) &&
+          Object.keys(paramInfo.free_coefficients || {}).length === 0;
+
+        if (isUniquelyFixed) {
           return {
-            label: `${road.name} (free)`,
-            classes: "unknown",
+            label: `${road.name}: ${formatCount(paramInfo.constant)}/hr`,
+            classes: "calculated",
           };
         }
-        const expr = solveResult.parametric_solution.find((p) => p.variable === road.name);
         return {
-          label: expr ? expr.expression_text : `${road.name} (param)`,
-          classes: "calculated",
+          label: `${road.name}: Needs more info`,
+          classes: "unknown",
         };
       }
 
       return {
-        label: `${road.name} (no sol.)`,
-        classes: "inconsistent",
+        label: `${road.name}: Conflict`,
+        classes: "conflict",
       };
     }
 
-    render(junctions, roads, solveResult = null, forceLayout = false) {
+    render(intersections, roads, solveResult = null, forceLayout = false) {
       if (!this.cy) return;
 
-      const hasElements = junctions.length > 0 || roads.length > 0;
+      const hasElements = intersections.length > 0 || roads.length > 0;
       if (this.emptyOverlayEl) {
         this.emptyOverlayEl.classList.toggle("d-none", hasElements);
       }
@@ -252,11 +260,10 @@
         return;
       }
 
-      const validJunctionIds = new Set(junctions.map((j) => j.id));
-      const newTopologyKey = this._computeTopologyKey(junctions, roads);
+      const validIds = new Set(intersections.map((j) => j.id));
+      const newTopologyKey = this._computeTopologyKey(intersections, roads);
       const topologyChanged = newTopologyKey !== this.lastTopologyKey;
 
-      // Save existing positions if topology is unchanged
       const savedPositions = {};
       if (!topologyChanged && !forceLayout) {
         this.cy.nodes().forEach((n) => {
@@ -266,24 +273,24 @@
 
       const elements = [];
 
-      for (const j of junctions) {
-        const item = {
+      for (const item of intersections) {
+        const nodeObj = {
           group: "nodes",
           data: {
-            id: j.id,
-            label: j.name,
-            kind: "junction",
+            id: item.id,
+            label: item.name,
+            kind: "intersection",
           },
         };
-        if (savedPositions[j.id]) {
-          item.position = savedPositions[j.id];
+        if (savedPositions[item.id]) {
+          nodeObj.position = savedPositions[item.id];
         }
-        elements.push(item);
+        elements.push(nodeObj);
       }
 
       for (const r of roads) {
-        const fromValid = r.from_junction === EXTERNAL_NODE || validJunctionIds.has(r.from_junction);
-        const toValid = r.to_junction === EXTERNAL_NODE || validJunctionIds.has(r.to_junction);
+        const fromValid = r.from_junction === EXTERNAL_NODE || validIds.has(r.from_junction);
+        const toValid = r.to_junction === EXTERNAL_NODE || validIds.has(r.to_junction);
         if (!fromValid || !toValid) continue;
 
         let sourceId = r.from_junction;
@@ -293,7 +300,7 @@
           sourceId = `EXT_IN_${r.id}`;
           const extNode = {
             group: "nodes",
-            data: { id: sourceId, label: "Ext", kind: "external", roadId: r.id },
+            data: { id: sourceId, label: "Outside", kind: "outside", roadId: r.id },
           };
           if (savedPositions[sourceId]) extNode.position = savedPositions[sourceId];
           elements.push(extNode);
@@ -303,7 +310,7 @@
           targetId = `EXT_OUT_${r.id}`;
           const extNode = {
             group: "nodes",
-            data: { id: targetId, label: "Ext", kind: "external", roadId: r.id },
+            data: { id: targetId, label: "Outside", kind: "outside", roadId: r.id },
           };
           if (savedPositions[targetId]) extNode.position = savedPositions[targetId];
           elements.push(extNode);
@@ -342,9 +349,9 @@
               name: "cose",
               animate: false,
               fit: true,
-              padding: 42,
-              nodeRepulsion: 7500,
-              idealEdgeLength: 120,
+              padding: 44,
+              nodeRepulsion: 8000,
+              idealEdgeLength: 125,
               edgeElasticity: 80,
               gravity: 0.35,
               numIter: 400,

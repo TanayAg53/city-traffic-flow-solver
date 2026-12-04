@@ -1,16 +1,22 @@
 const EXTERNAL_NODE = "EXTERNAL";
 
+const FRIENDLY_PRESET_LABELS = {
+  unique_city_grid: "1. City Grid (Complete Data)",
+  infinite_loop: "2. One-Way Loop (Needs More Data)",
+  inconsistent_counts: "3. Conflicting Counts Example",
+};
+
 const state = {
-  junctions: [],
+  intersections: [],
   roads: [],
-  nextJunctionNum: 1,
+  nextIntersectionNum: 1,
   nextRoadNum: 1,
   presets: [],
   lastSolveResult: null,
 };
 
 // DOM references
-const statJunctions = document.getElementById("statJunctions");
+const statIntersections = document.getElementById("statIntersections");
 const statRoads = document.getElementById("statRoads");
 const statUnknowns = document.getElementById("statUnknowns");
 
@@ -24,10 +30,10 @@ const fitGraphBtn = document.getElementById("fitGraphBtn");
 const relayoutGraphBtn = document.getElementById("relayoutGraphBtn");
 const selectionDetails = document.getElementById("selectionDetails");
 
-const junctionForm = document.getElementById("junctionForm");
-const junctionNameInput = document.getElementById("junctionNameInput");
-const junctionFeedback = document.getElementById("junctionFeedback");
-const junctionsTableBody = document.getElementById("junctionsTableBody");
+const intersectionForm = document.getElementById("intersectionForm");
+const intersectionNameInput = document.getElementById("intersectionNameInput");
+const intersectionFeedback = document.getElementById("intersectionFeedback");
+const intersectionsTableBody = document.getElementById("intersectionsTableBody");
 
 const roadForm = document.getElementById("roadForm");
 const roadNameInput = document.getElementById("roadNameInput");
@@ -38,33 +44,26 @@ const roadFlowInput = document.getElementById("roadFlowInput");
 const roadFeedback = document.getElementById("roadFeedback");
 const roadsTableBody = document.getElementById("roadsTableBody");
 
-const solveBtn = document.getElementById("solveBtn");
-const solveSpinner = document.getElementById("solveSpinner");
-const solveBtnText = document.getElementById("solveBtnText");
+const calculateBtn = document.getElementById("calculateBtn");
+const calculateSpinner = document.getElementById("calculateSpinner");
+const calculateBtnText = document.getElementById("calculateBtnText");
 const errorBox = document.getElementById("errorBox");
 const errorList = document.getElementById("errorList");
 
-const classificationBannerWrap = document.getElementById("classificationBannerWrap");
+const statusWrap = document.getElementById("statusWrap");
 const statusBanner = document.getElementById("statusBanner");
 const warningsBox = document.getElementById("warningsBox");
 const warningsList = document.getElementById("warningsList");
 
-const equationsEmpty = document.getElementById("equationsEmpty");
-const equationsContent = document.getElementById("equationsContent");
-const conservationEqList = document.getElementById("conservationEqList");
-const standardEqList = document.getElementById("standardEqList");
-const augmentedMatrixContainer = document.getElementById("augmentedMatrixContainer");
-const rrefMatrixContainer = document.getElementById("rrefMatrixContainer");
-
 const resultsEmpty = document.getElementById("resultsEmpty");
 const resultsContent = document.getElementById("resultsContent");
-const solutionExplanation = document.getElementById("solutionExplanation");
+const resultsExplanation = document.getElementById("resultsExplanation");
 const resultsTableBody = document.getElementById("resultsTableBody");
 
-const verificationSummary = document.getElementById("verificationSummary");
-const verificationEmpty = document.getElementById("verificationEmpty");
-const verificationContent = document.getElementById("verificationContent");
-const verificationTableBody = document.getElementById("verificationTableBody");
+const balanceSummary = document.getElementById("balanceSummary");
+const balanceEmpty = document.getElementById("balanceEmpty");
+const balanceContent = document.getElementById("balanceContent");
+const balanceTableBody = document.getElementById("balanceTableBody");
 
 const graphController = new window.TrafficGraphController(
   cyContainer,
@@ -80,7 +79,7 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-function formatNum(value) {
+function formatCount(value) {
   const num = Number(value);
   if (!Number.isFinite(num)) return String(value ?? "");
   if (Math.abs(num) <= 1e-9) return "0";
@@ -96,23 +95,38 @@ function setFeedback(element, message, kind = "error") {
   }
 }
 
+function humanizeErrorMessage(msg) {
+  let text = String(msg);
+  if (text.includes("zero unknown traffic variables")) {
+    return "All roads already have known traffic counts. Mark at least one road as Unknown so we can estimate its traffic.";
+  }
+  text = text
+    .replaceAll("Junctions", "Intersections")
+    .replaceAll("junctions", "intersections")
+    .replaceAll("Junction", "Intersection")
+    .replaceAll("junction", "intersection")
+    .replaceAll("External", "Outside City")
+    .replaceAll("Unknown", "Unknown");
+  return text;
+}
+
 function updateStats() {
-  statJunctions.textContent = String(state.junctions.length);
+  statIntersections.textContent = String(state.intersections.length);
   statRoads.textContent = String(state.roads.length);
   statUnknowns.textContent = String(state.roads.filter((r) => !r.is_known).length);
 }
 
-function junctionLabel(id) {
-  if (id === EXTERNAL_NODE) return "External";
-  const found = state.junctions.find((j) => j.id === id);
+function intersectionLabel(id) {
+  if (id === EXTERNAL_NODE) return "Outside City";
+  const found = state.intersections.find((j) => j.id === id);
   return found ? found.name : id;
 }
 
 function buildNodeOptionsHtml(selectedValue) {
   const options = [
-    `<option value="${EXTERNAL_NODE}" ${selectedValue === EXTERNAL_NODE ? "selected" : ""}>External (Outside)</option>`,
+    `<option value="${EXTERNAL_NODE}" ${selectedValue === EXTERNAL_NODE ? "selected" : ""}>Outside City</option>`,
   ];
-  for (const j of state.junctions) {
+  for (const j of state.intersections) {
     const sel = selectedValue === j.id ? "selected" : "";
     options.push(`<option value="${escapeHtml(j.id)}" ${sel}>${escapeHtml(j.name)}</option>`);
   }
@@ -121,37 +135,99 @@ function buildNodeOptionsHtml(selectedValue) {
 
 function renderDropdowns() {
   const prevFrom = roadFromSelect.value || EXTERNAL_NODE;
-  const prevTo = roadToSelect.value || (state.junctions[0] ? state.junctions[0].id : EXTERNAL_NODE);
+  const prevTo = roadToSelect.value || (state.intersections[0] ? state.intersections[0].id : EXTERNAL_NODE);
   roadFromSelect.innerHTML = buildNodeOptionsHtml(prevFrom);
   roadToSelect.innerHTML = buildNodeOptionsHtml(prevTo);
+}
+
+function resolveRoadOutcome(road, solveResult) {
+  if (road.is_known) {
+    return {
+      kind: "known",
+      value: Number(road.flow),
+      display: `${formatCount(road.flow)} vehicles/hour`,
+      sourceText: "User Provided",
+      badgeClass: "badge-known",
+    };
+  }
+
+  if (!solveResult || !solveResult.ok) {
+    return {
+      kind: "unknown",
+      value: null,
+      display: "Unknown",
+      sourceText: "Not Calculated Yet",
+      badgeClass: "badge-unknown",
+    };
+  }
+
+  if (solveResult.status === "unique" && solveResult.unique_solution) {
+    const val = Number(solveResult.unique_solution[road.name]);
+    return {
+      kind: "calculated",
+      value: val,
+      display: `${formatCount(val)} vehicles/hour`,
+      sourceText: "Calculated",
+      badgeClass: "badge-calculated",
+    };
+  }
+
+  if (solveResult.status === "infinite" && solveResult.parametric_solution) {
+    const paramInfo = solveResult.parametric_solution.find((p) => p.variable === road.name);
+    const freeNames = (solveResult.free_columns || []).map(
+      (idx) => solveResult.variable_names[idx]
+    );
+    const isUniquelyFixed =
+      paramInfo &&
+      !freeNames.includes(road.name) &&
+      Object.keys(paramInfo.free_coefficients || {}).length === 0;
+
+    if (isUniquelyFixed) {
+      const val = Number(paramInfo.constant);
+      return {
+        kind: "calculated",
+        value: val,
+        display: `${formatCount(val)} vehicles/hour`,
+        sourceText: "Calculated",
+        badgeClass: "badge-calculated",
+      };
+    }
+
+    return {
+      kind: "undetermined",
+      value: null,
+      display: "Cannot be uniquely determined",
+      sourceText: "Needs More Info",
+      badgeClass: "badge-unknown",
+    };
+  }
+
+  return {
+    kind: "conflict",
+    value: null,
+    display: "Conflicting traffic counts",
+    sourceText: "Conflict",
+    badgeClass: "badge-conflict",
+  };
 }
 
 function handleGraphSelection(selection) {
   if (!selection) {
     selectionDetails.innerHTML =
-      '<span class="text-muted">Click a junction or road on the graph to view its details.</span>';
+      '<span class="text-muted">Click an intersection or road on the map to view its traffic details.</span>';
     return;
   }
 
-  if (selection.type === "junction") {
-    const j = state.junctions.find((item) => item.id === selection.id);
-    if (!j) return;
-    const incoming = state.roads.filter((r) => r.to_junction === j.id).map((r) => r.name);
-    const outgoing = state.roads.filter((r) => r.from_junction === j.id).map((r) => r.name);
-
-    let extra = "";
-    if (state.lastSolveResult && state.lastSolveResult.ok) {
-      const idx = state.junctions.findIndex((item) => item.id === j.id);
-      const eqText = idx >= 0 ? state.lastSolveResult.conservation_equations[idx] : "";
-      if (eqText) {
-        extra = ` &bull; <strong>Equation:</strong> <code>${escapeHtml(eqText)}</code>`;
-      }
-    }
+  if (selection.type === "intersection") {
+    const item = state.intersections.find((j) => j.id === selection.id);
+    if (!item) return;
+    const entering = state.roads.filter((r) => r.to_junction === item.id).map((r) => r.name);
+    const leaving = state.roads.filter((r) => r.from_junction === item.id).map((r) => r.name);
 
     selectionDetails.innerHTML =
-      `<strong>Junction ${escapeHtml(j.name)}</strong> (${escapeHtml(j.id)}) &bull; ` +
-      `Incoming: ${incoming.length ? escapeHtml(incoming.join(", ")) : "None"} &bull; ` +
-      `Outgoing: ${outgoing.length ? escapeHtml(outgoing.join(", ")) : "None"}${extra}`;
+      `<strong>Intersection ${escapeHtml(item.name)}</strong> &bull; ` +
+      `Roads entering: ${entering.length ? escapeHtml(entering.join(", ")) : "None"} &bull; ` +
+      `Roads leaving: ${leaving.length ? escapeHtml(leaving.join(", ")) : "None"}`;
     return;
   }
 
@@ -159,75 +235,52 @@ function handleGraphSelection(selection) {
   const road = state.roads.find((r) => r.id === roadId);
   if (!road) return;
 
-  const fromLabel = junctionLabel(road.from_junction);
-  const toLabel = junctionLabel(road.to_junction);
-  let statusText = road.is_known ? `Known (${formatNum(road.flow)})` : "Unknown (Unsolved)";
-
-  if (!road.is_known && state.lastSolveResult && state.lastSolveResult.ok) {
-    const res = state.lastSolveResult;
-    if (res.status === "unique" && res.unique_solution) {
-      statusText = `Calculated = ${formatNum(res.unique_solution[road.name])}`;
-    } else if (res.status === "infinite" && res.parametric_solution) {
-      const freeNames = (res.free_columns || []).map((i) => res.variable_names[i]);
-      if (freeNames.includes(road.name)) {
-        statusText = "Free variable (not uniquely determined)";
-      } else {
-        const expr = res.parametric_solution.find((p) => p.variable === road.name);
-        statusText = expr ? `Parametric (${expr.expression_text})` : "Parametric";
-      }
-    } else if (res.status === "inconsistent") {
-      statusText = "Inconsistent system (no solution)";
-    }
-  }
-
+  const outcome = resolveRoadOutcome(road, state.lastSolveResult);
   selectionDetails.innerHTML =
-    `<strong>Road ${escapeHtml(road.name)}</strong> (${escapeHtml(road.id)}) &bull; ` +
-    `Route: ${escapeHtml(fromLabel)} &rarr; ${escapeHtml(toLabel)} &bull; ` +
-    `Flow: <strong>${escapeHtml(statusText)}</strong>`;
+    `<strong>Road ${escapeHtml(road.name)}</strong> &bull; ` +
+    `${escapeHtml(intersectionLabel(road.from_junction))} &rarr; ${escapeHtml(intersectionLabel(road.to_junction))} &bull; ` +
+    `Traffic: <strong>${escapeHtml(outcome.display)}</strong> (${escapeHtml(outcome.sourceText)})`;
 }
 
 function syncGraph(forceLayout = false) {
-  graphController.render(state.junctions, state.roads, state.lastSolveResult, forceLayout);
+  graphController.render(state.intersections, state.roads, state.lastSolveResult, forceLayout);
 }
 
-function clearSolveOutputs() {
+function clearCalculatedOutputs() {
   state.lastSolveResult = null;
   errorBox.classList.add("d-none");
-  classificationBannerWrap.classList.add("d-none");
+  statusWrap.classList.add("d-none");
   warningsBox.classList.add("d-none");
-
-  equationsEmpty.classList.remove("d-none");
-  equationsContent.classList.add("d-none");
 
   resultsEmpty.classList.remove("d-none");
   resultsContent.classList.add("d-none");
 
-  verificationSummary.innerHTML = "";
-  verificationEmpty.classList.remove("d-none");
-  verificationContent.classList.add("d-none");
+  balanceSummary.innerHTML = "";
+  balanceEmpty.classList.remove("d-none");
+  balanceContent.classList.add("d-none");
 }
 
-function renderJunctions() {
+function renderIntersections() {
   updateStats();
-  if (state.junctions.length === 0) {
-    junctionsTableBody.innerHTML =
-      '<tr><td colspan="3" class="text-center text-muted py-2">No junctions yet.</td></tr>';
+  if (state.intersections.length === 0) {
+    intersectionsTableBody.innerHTML =
+      '<tr><td colspan="3" class="text-center text-muted py-2">No intersections added yet.</td></tr>';
     renderDropdowns();
     return;
   }
 
-  junctionsTableBody.innerHTML = state.junctions
+  intersectionsTableBody.innerHTML = state.intersections
     .map(
       (j) => `
-      <tr data-junction-id="${escapeHtml(j.id)}">
+      <tr data-intersection-id="${escapeHtml(j.id)}">
         <td class="text-muted fw-semibold">${escapeHtml(j.id)}</td>
         <td>
-          <input type="text" class="form-control form-control-sm junction-name-edit" value="${escapeHtml(j.name)}" aria-label="Edit junction ${escapeHtml(j.id)}" />
+          <input type="text" class="form-control form-control-sm intersection-name-edit" value="${escapeHtml(j.name)}" aria-label="Edit intersection ${escapeHtml(j.id)}" />
         </td>
         <td>
           <div class="d-flex gap-1">
-            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 save-junction-btn">Rename</button>
-            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 delete-junction-btn">Remove</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 save-intersection-btn">Rename</button>
+            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 delete-intersection-btn">Remove</button>
           </div>
         </td>
       </tr>`
@@ -241,7 +294,7 @@ function renderRoads() {
   updateStats();
   if (state.roads.length === 0) {
     roadsTableBody.innerHTML =
-      '<tr><td colspan="5" class="text-center text-muted py-2">No roads yet.</td></tr>';
+      '<tr><td colspan="5" class="text-center text-muted py-2">No roads added yet.</td></tr>';
     return;
   }
 
@@ -249,19 +302,19 @@ function renderRoads() {
     .map((r) => {
       const flowDisabled = r.is_known ? "" : "disabled";
       const flowVal = r.is_known && r.flow !== null && r.flow !== undefined ? escapeHtml(r.flow) : "";
-      const routeText = `${junctionLabel(r.from_junction)} → ${junctionLabel(r.to_junction)}`;
+      const routeText = `${intersectionLabel(r.from_junction)} → ${intersectionLabel(r.to_junction)}`;
       return `
       <tr data-road-id="${escapeHtml(r.id)}">
         <td class="fw-semibold">${escapeHtml(r.name)}</td>
         <td class="small text-muted text-nowrap">${escapeHtml(routeText)}</td>
         <td>
-          <select class="app-select road-type-edit" aria-label="Flow type for ${escapeHtml(r.name)}">
+          <select class="app-select road-type-edit" aria-label="Traffic status for ${escapeHtml(r.name)}">
             <option value="unknown" ${!r.is_known ? "selected" : ""}>Unknown</option>
             <option value="known" ${r.is_known ? "selected" : ""}>Known</option>
           </select>
         </td>
         <td>
-          <input type="text" class="form-control form-control-sm road-flow-edit" value="${flowVal}" placeholder="N/A" ${flowDisabled} aria-label="Traffic count for ${escapeHtml(r.name)}" />
+          <input type="text" class="form-control form-control-sm road-flow-edit" value="${flowVal}" placeholder="Unknown" ${flowDisabled} aria-label="Vehicles per hour for ${escapeHtml(r.name)}" />
         </td>
         <td>
           <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 delete-road-btn">Remove</button>
@@ -272,304 +325,258 @@ function renderRoads() {
 }
 
 function showErrors(errors) {
-  errorList.innerHTML = errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+  errorList.innerHTML = errors
+    .map((e) => `<li>${escapeHtml(humanizeErrorMessage(e))}</li>`)
+    .join("");
   errorBox.classList.remove("d-none");
 }
 
 function setLoading(isLoading) {
-  solveBtn.disabled = isLoading;
+  calculateBtn.disabled = isLoading;
   if (isLoading) {
-    solveSpinner.classList.remove("d-none");
-    solveBtnText.textContent = "Solving...";
+    calculateSpinner.classList.remove("d-none");
+    calculateBtnText.textContent = "Calculating...";
   } else {
-    solveSpinner.classList.add("d-none");
-    solveBtnText.textContent = "Solve Traffic Flow";
+    calculateSpinner.classList.add("d-none");
+    calculateBtnText.textContent = "Calculate Traffic Flow";
   }
 }
 
-function renderEquationsList(container, equations) {
-  container.innerHTML = equations
-    .map((eqStr) => {
-      const colonIdx = eqStr.indexOf(":");
-      if (colonIdx === -1) {
-        return `<div class="equation-item">${escapeHtml(eqStr)}</div>`;
-      }
-      const junctionPart = eqStr.slice(0, colonIdx).trim();
-      const mathPart = eqStr.slice(colonIdx + 1).trim();
-      return `
-        <div class="equation-item">
-          <span class="equation-junction-badge">Junction ${escapeHtml(junctionPart)}</span>
-          <span>${escapeHtml(mathPart)}</span>
-        </div>`;
-    })
-    .join("");
-}
+function renderResultsSection(data) {
+  resultsEmpty.classList.add("d-none");
+  resultsContent.classList.remove("d-none");
 
-function renderMatrixTable(container, matrix, variableNames, rowLabels) {
-  if (!matrix || matrix.length === 0) {
-    container.innerHTML = "<p class='small text-muted mb-0'>Empty matrix</p>";
-    return;
-  }
-
-  const headers = [
-    "<th>Row</th>",
-    ...variableNames.map((v) => `<th>${escapeHtml(v)}</th>`),
-    '<th class="rhs-col">RHS</th>',
-  ].join("");
-
-  const rowsHtml = matrix
-    .map((row, idx) => {
-      const label = rowLabels && rowLabels[idx] ? escapeHtml(rowLabels[idx]) : `R${idx + 1}`;
-      const cells = row
-        .map((val, colIdx) => {
-          const cls = colIdx === row.length - 1 ? ' class="rhs-col"' : "";
-          return `<td${cls}>${escapeHtml(formatNum(val))}</td>`;
-        })
-        .join("");
-      return `<tr><th>${label}</th>${cells}</tr>`;
-    })
-    .join("");
-
-  container.innerHTML = `<table class="matrix-table"><thead><tr>${headers}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
-}
-
-function computeJunctionTotals(assignment) {
-  return state.junctions.map((junction) => {
-    let totalIn = 0;
-    let totalOut = 0;
-
-    for (const road of state.roads) {
-      const flowVal = road.is_known ? Number(road.flow) : Number(assignment[road.name]);
-      if (!Number.isFinite(flowVal)) continue;
-      if (road.to_junction === junction.id) {
-        totalIn += flowVal;
-      }
-      if (road.from_junction === junction.id) {
-        totalOut += flowVal;
-      }
-    }
-
-    return {
-      junctionName: junction.name,
-      totalIn,
-      totalOut,
-      difference: totalIn - totalOut,
-    };
-  });
-}
-
-function renderResultsTable(data) {
-  const freeNames = (data.free_columns || []).map((idx) => data.variable_names[idx]);
-
-  resultsTableBody.innerHTML = state.roads
+  const undeterminedRoads = [];
+  const rowsHtml = state.roads
     .map((road) => {
-      const roadLabel = `${road.id} (${road.name})`;
-      const fromLabel = junctionLabel(road.from_junction);
-      const toLabel = junctionLabel(road.to_junction);
-      let flowCell = "";
-      let typeBadge = "";
-
-      if (road.is_known) {
-        flowCell = escapeHtml(formatNum(road.flow));
-        typeBadge = '<span class="flow-badge flow-badge-known">Known</span>';
-      } else if (data.status === "unique" && data.unique_solution) {
-        flowCell = escapeHtml(formatNum(data.unique_solution[road.name]));
-        typeBadge = '<span class="flow-badge flow-badge-calculated">Calculated</span>';
-      } else if (data.status === "infinite" && data.parametric_solution) {
-        if (freeNames.includes(road.name)) {
-          flowCell = "Any value (e.g. 0)";
-          typeBadge = '<span class="flow-badge flow-badge-free">Free variable</span>';
-        } else {
-          const expr = data.parametric_solution.find((p) => p.variable === road.name);
-          const sampleVal = data.sample_solution ? formatNum(data.sample_solution[road.name]) : "";
-          flowCell = expr
-            ? `${escapeHtml(expr.expression_text)} <span class="text-muted small">(Sample: ${escapeHtml(sampleVal)})</span>`
-            : escapeHtml(sampleVal);
-          typeBadge = '<span class="flow-badge flow-badge-calculated">Calculated</span>';
-        }
-      } else {
-        flowCell = '<span class="text-white fw-semibold">No valid solution</span>';
-        typeBadge = '<span class="flow-badge flow-badge-error">Inconsistent</span>';
+      const outcome = resolveRoadOutcome(road, data);
+      if (outcome.kind === "undetermined") {
+        undeterminedRoads.push(road.name);
       }
-
+      const routeText = `${intersectionLabel(road.from_junction)} → ${intersectionLabel(road.to_junction)}`;
       return `
         <tr>
-          <td class="fw-semibold">${escapeHtml(roadLabel)}</td>
-          <td>${escapeHtml(fromLabel)}</td>
-          <td>${escapeHtml(toLabel)}</td>
-          <td>${flowCell}</td>
-          <td>${typeBadge}</td>
+          <td class="fw-semibold">${escapeHtml(road.name)}</td>
+          <td class="small text-muted">${escapeHtml(routeText)}</td>
+          <td class="fw-semibold">${escapeHtml(outcome.display)}</td>
+          <td><span class="flow-badge ${outcome.badgeClass}">${escapeHtml(outcome.sourceText)}</span></td>
         </tr>`;
     })
     .join("");
-}
 
-function renderSolveOutputs(data) {
-  state.lastSolveResult = data;
-  errorBox.classList.add("d-none");
-  classificationBannerWrap.classList.remove("d-none");
+  resultsTableBody.innerHTML = rowsHtml;
 
   if (data.status === "unique") {
     statusBanner.className = "alert alert-success mb-2";
     statusBanner.innerHTML =
-      `<strong>Unique Solution:</strong> Every unknown road flow has one exact solution (rank = ${data.rank_a} = ${data.variable_names.length} unknowns).`;
-    solutionExplanation.textContent =
-      "All conservation equations are consistent and determine one unique flow value for every unknown road.";
+      "<strong>Traffic successfully calculated!</strong> Every unknown road now has a traffic estimate in vehicles per hour.";
+    resultsExplanation.textContent =
+      "Green rows show newly calculated traffic counts; blue rows show the traffic counts you entered.";
   } else if (data.status === "infinite") {
-    const freeNames = (data.free_columns || []).map((idx) => data.variable_names[idx]);
-    statusBanner.className = "alert alert-infinite mb-2";
+    statusBanner.className = "alert alert-insufficient mb-2";
+    const listText = undeterminedRoads.length
+      ? `The following road(s) cannot be uniquely determined yet: <strong>${escapeHtml(undeterminedRoads.join(", "))}</strong>.`
+      : "Some road traffic counts cannot be uniquely determined yet.";
     statusBanner.innerHTML =
-      `<strong>Infinitely Many Solutions:</strong> Free variable(s): <strong>${escapeHtml(freeNames.join(", "))}</strong> (rank = ${data.rank_a} &lt; ${data.variable_names.length} unknowns).`;
-    solutionExplanation.textContent =
-      `The free variable(s) (${freeNames.join(", ")}) are not uniquely determined by conservation alone; choosing a value for them fixes the remaining calculated flows.`;
+      `<strong>Insufficient information:</strong> Not enough traffic counts were provided to determine every unknown road. ${listText}`;
+    resultsExplanation.textContent =
+      "Enter a known traffic count on one of the undetermined roads above and click Calculate Traffic Flow again.";
   } else {
     statusBanner.className = "alert alert-danger mb-2";
     statusBanner.innerHTML =
-      `<strong>Inconsistent System (No Solution):</strong> rank(A) = ${data.rank_a} &lt; rank([A|b]) = ${data.rank_augmented}.`;
-    solutionExplanation.textContent =
-      "No valid traffic assignment exists because the known inflows and outflows contradict each other (RREF contains a row of 0 = non-zero).";
+      "<strong>Conflicting information:</strong> Some of the traffic counts you entered contradict each other. Please check the incoming and outgoing traffic values.";
+    resultsExplanation.textContent =
+      "No traffic estimates can be shown until the conflicting counts on the roads are corrected.";
   }
 
   if (data.warnings && data.warnings.length > 0) {
-    warningsList.innerHTML = data.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("");
+    warningsList.innerHTML = data.warnings
+      .map((w) => {
+        const cleaned = String(w)
+          .replace("which is mathematically valid for the linear system but physically invalid for a one-way road.", "which means traffic may actually need to flow in the opposite direction or the entered counts should be re-checked.");
+        return `<li>${escapeHtml(cleaned)}</li>`;
+      })
+      .join("");
     warningsBox.classList.remove("d-none");
   } else {
     warningsBox.classList.add("d-none");
   }
+}
 
-  // E. Generated Equations & Matrices
-  equationsEmpty.classList.add("d-none");
-  equationsContent.classList.remove("d-none");
-  renderEquationsList(conservationEqList, data.conservation_equations);
-  renderEquationsList(standardEqList, data.standard_equations);
-  renderMatrixTable(augmentedMatrixContainer, data.augmented_matrix, data.variable_names, data.junction_names);
-  renderMatrixTable(
-    rrefMatrixContainer,
-    data.rref_matrix,
-    data.variable_names,
-    data.rref_matrix.map((_, idx) => `R${idx + 1}`)
-  );
-
-  // G. Results Table
-  resultsEmpty.classList.add("d-none");
-  resultsContent.classList.remove("d-none");
-  renderResultsTable(data);
-
-  // H. Verification Table
-  verificationEmpty.classList.add("d-none");
-  verificationContent.classList.remove("d-none");
+function renderBalanceSection(data) {
+  balanceEmpty.classList.add("d-none");
+  balanceContent.classList.remove("d-none");
 
   if (data.status === "inconsistent") {
-    verificationSummary.innerHTML =
-      '<span class="flow-badge flow-badge-error">Not Verified (Inconsistent System)</span>';
-    verificationTableBody.innerHTML =
-      '<tr><td colspan="5" class="text-center text-white py-2">Conservation cannot be satisfied simultaneously at all junctions because the linear system has no solution.</td></tr>';
-  } else {
-    const assignment = data.status === "unique" ? data.unique_solution : data.sample_solution;
-    const totals = computeJunctionTotals(assignment);
-    const backendVerified = Boolean(data.verification && data.verification.is_verified);
-    let allRowsVerified = backendVerified;
-
-    const rowsHtml = totals
-      .map((item, idx) => {
-        const residual = data.verification.residuals[idx];
-        const rowOk = backendVerified && Math.abs(item.difference) <= 1e-9 && Math.abs(residual) <= 1e-9;
-        if (!rowOk) allRowsVerified = false;
-        const badge = rowOk
-          ? '<span class="flow-badge flow-badge-calculated">Verified</span>'
-          : '<span class="flow-badge flow-badge-error">Mismatch</span>';
-
-        return `
-          <tr>
-            <td class="fw-semibold">${escapeHtml(item.junctionName)}</td>
-            <td>${escapeHtml(formatNum(item.totalIn))}</td>
-            <td>${escapeHtml(formatNum(item.totalOut))}</td>
-            <td>${escapeHtml(formatNum(item.difference))}</td>
-            <td>${badge}</td>
-          </tr>`;
-      })
+    balanceSummary.innerHTML =
+      '<span class="flow-badge badge-conflict">Cannot Verify</span>';
+    balanceTableBody.innerHTML = state.intersections
+      .map(
+        (item) => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(item.name)}</td>
+          <td class="text-end text-muted">&mdash;</td>
+          <td class="text-end text-muted">&mdash;</td>
+          <td><span class="flow-badge badge-conflict">Cannot Verify</span></td>
+        </tr>`
+      )
       .join("");
-
-    verificationSummary.innerHTML = allRowsVerified
-      ? '<span class="flow-badge flow-badge-calculated">All Junctions Verified</span>'
-      : '<span class="flow-badge flow-badge-error">Verification Mismatch</span>';
-    verificationTableBody.innerHTML = rowsHtml;
+    return;
   }
 
-  // Synchronize interactive graph with solved values
+  const backendVerified = Boolean(data.verification && data.verification.is_verified);
+  let allBalanced = backendVerified && data.status === "unique";
+  let anyCannotVerify = false;
+
+  const rowsHtml = state.intersections
+    .map((item, idx) => {
+      const incidentRoads = state.roads.filter(
+        (r) => r.to_junction === item.id || r.from_junction === item.id
+      );
+
+      let hasUnknown = false;
+      let entering = 0;
+      let leaving = 0;
+
+      for (const road of incidentRoads) {
+        const outcome = resolveRoadOutcome(road, data);
+        if (outcome.value === null || !Number.isFinite(outcome.value)) {
+          hasUnknown = true;
+          break;
+        }
+        if (road.to_junction === item.id) entering += outcome.value;
+        if (road.from_junction === item.id) leaving += outcome.value;
+      }
+
+      if (hasUnknown) {
+        anyCannotVerify = true;
+        return `
+          <tr>
+            <td class="fw-semibold">${escapeHtml(item.name)}</td>
+            <td class="text-end text-muted">&mdash;</td>
+            <td class="text-end text-muted">&mdash;</td>
+            <td><span class="flow-badge badge-unknown">Cannot Verify</span></td>
+          </tr>`;
+      }
+
+      const residual = data.verification && data.verification.residuals
+        ? Number(data.verification.residuals[idx] ?? 0)
+        : 0;
+      const isBalanced =
+        backendVerified &&
+        Math.abs(entering - leaving) <= 1e-9 &&
+        Math.abs(residual) <= 1e-9;
+
+      if (!isBalanced) allBalanced = false;
+
+      const badge = isBalanced
+        ? '<span class="flow-badge badge-calculated">Balanced</span>'
+        : '<span class="flow-badge badge-conflict">Not Balanced</span>';
+
+      return `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(item.name)}</td>
+          <td class="text-end">${escapeHtml(formatCount(entering))}</td>
+          <td class="text-end">${escapeHtml(formatCount(leaving))}</td>
+          <td>${badge}</td>
+        </tr>`;
+    })
+    .join("");
+
+  if (anyCannotVerify) {
+    balanceSummary.innerHTML =
+      '<span class="flow-badge badge-unknown">Cannot Verify All Intersections</span>';
+  } else if (allBalanced) {
+    balanceSummary.innerHTML =
+      '<span class="flow-badge badge-calculated">All Intersections Balanced</span>';
+  } else {
+    balanceSummary.innerHTML =
+      '<span class="flow-badge badge-conflict">Not Balanced</span>';
+  }
+
+  balanceTableBody.innerHTML = rowsHtml;
+}
+
+function renderAllCalculatedOutputs(data) {
+  state.lastSolveResult = data;
+  errorBox.classList.add("d-none");
+  statusWrap.classList.remove("d-none");
+
+  renderResultsSection(data);
+  renderBalanceSection(data);
   syncGraph(false);
 }
 
-// Junction Events
-junctionForm.addEventListener("submit", (event) => {
+// Intersection Events
+intersectionForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = junctionNameInput.value.trim();
+  const name = intersectionNameInput.value.trim();
   if (!name) {
-    setFeedback(junctionFeedback, "Junction name cannot be empty.", "error");
+    setFeedback(intersectionFeedback, "Please enter a name for the intersection.", "error");
     return;
   }
-  if (name.toUpperCase() === EXTERNAL_NODE) {
-    setFeedback(junctionFeedback, "'EXTERNAL' is reserved for boundary roads.", "error");
+  if (name.toUpperCase() === EXTERNAL_NODE || name.toLowerCase() === "outside city") {
+    setFeedback(intersectionFeedback, "'Outside City' is reserved for roads entering or leaving the city.", "error");
     return;
   }
-  if (state.junctions.some((j) => j.name.toLowerCase() === name.toLowerCase())) {
-    setFeedback(junctionFeedback, `Junction '${name}' already exists.`, "error");
+  if (state.intersections.some((j) => j.name.toLowerCase() === name.toLowerCase())) {
+    setFeedback(intersectionFeedback, `Intersection '${name}' already exists.`, "error");
     return;
   }
 
-  const id = `J${state.nextJunctionNum++}`;
-  state.junctions.push({ id, name });
-  junctionNameInput.value = "";
-  setFeedback(junctionFeedback, `Added junction '${name}'.`, "success");
-  clearSolveOutputs();
-  renderJunctions();
+  const id = `J${state.nextIntersectionNum++}`;
+  state.intersections.push({ id, name });
+  intersectionNameInput.value = "";
+  setFeedback(intersectionFeedback, `Added intersection '${name}'.`, "success");
+  clearCalculatedOutputs();
+  renderIntersections();
   renderRoads();
   syncGraph();
 });
 
-function commitJunctionRename(row, jId) {
-  const newName = row.querySelector(".junction-name-edit").value.trim();
+function commitIntersectionRename(row, jId) {
+  const newName = row.querySelector(".intersection-name-edit").value.trim();
   if (!newName) {
-    setFeedback(junctionFeedback, "Junction name cannot be empty.", "error");
+    setFeedback(intersectionFeedback, "Intersection name cannot be empty.", "error");
     return;
   }
-  if (newName.toUpperCase() === EXTERNAL_NODE) {
-    setFeedback(junctionFeedback, "'EXTERNAL' is reserved for boundary roads.", "error");
+  if (newName.toUpperCase() === EXTERNAL_NODE || newName.toLowerCase() === "outside city") {
+    setFeedback(intersectionFeedback, "'Outside City' is reserved for boundary roads.", "error");
     return;
   }
-  if (state.junctions.some((j) => j.id !== jId && j.name.toLowerCase() === newName.toLowerCase())) {
-    setFeedback(junctionFeedback, `Duplicate junction name '${newName}'.`, "error");
+  if (state.intersections.some((j) => j.id !== jId && j.name.toLowerCase() === newName.toLowerCase())) {
+    setFeedback(intersectionFeedback, `An intersection named '${newName}' already exists.`, "error");
     return;
   }
 
-  const target = state.junctions.find((j) => j.id === jId);
+  const target = state.intersections.find((j) => j.id === jId);
   if (target) target.name = newName;
-  setFeedback(junctionFeedback, `Renamed junction to '${newName}'.`, "success");
-  clearSolveOutputs();
-  renderJunctions();
+  setFeedback(intersectionFeedback, `Renamed intersection to '${newName}'.`, "success");
+  clearCalculatedOutputs();
+  renderIntersections();
   renderRoads();
   syncGraph();
 }
 
-junctionsTableBody.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && event.target.classList.contains("junction-name-edit")) {
+intersectionsTableBody.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.classList.contains("intersection-name-edit")) {
     event.preventDefault();
-    const row = event.target.closest("tr[data-junction-id]");
-    if (row) commitJunctionRename(row, row.dataset.junctionId);
+    const row = event.target.closest("tr[data-intersection-id]");
+    if (row) commitIntersectionRename(row, row.dataset.intersectionId);
   }
 });
 
-junctionsTableBody.addEventListener("click", (event) => {
-  const row = event.target.closest("tr[data-junction-id]");
+intersectionsTableBody.addEventListener("click", (event) => {
+  const row = event.target.closest("tr[data-intersection-id]");
   if (!row) return;
-  const jId = row.dataset.junctionId;
+  const jId = row.dataset.intersectionId;
 
-  if (event.target.classList.contains("save-junction-btn")) {
-    commitJunctionRename(row, jId);
-  } else if (event.target.classList.contains("delete-junction-btn")) {
-    const target = state.junctions.find((j) => j.id === jId);
+  if (event.target.classList.contains("save-intersection-btn")) {
+    commitIntersectionRename(row, jId);
+  } else if (event.target.classList.contains("delete-intersection-btn")) {
+    const target = state.intersections.find((j) => j.id === jId);
     const label = target ? target.name : jId;
-    state.junctions = state.junctions.filter((j) => j.id !== jId);
+    state.intersections = state.intersections.filter((j) => j.id !== jId);
     const removedRoads = state.roads.filter(
       (r) => r.from_junction === jId || r.to_junction === jId
     ).length;
@@ -577,11 +584,11 @@ junctionsTableBody.addEventListener("click", (event) => {
       (r) => r.from_junction !== jId && r.to_junction !== jId
     );
     const msg = removedRoads > 0
-      ? `Removed junction '${label}' and ${removedRoads} connected road(s).`
-      : `Removed junction '${label}'.`;
-    setFeedback(junctionFeedback, msg, "info");
-    clearSolveOutputs();
-    renderJunctions();
+      ? `Removed intersection '${label}' and ${removedRoads} connected road(s).`
+      : `Removed intersection '${label}'.`;
+    setFeedback(intersectionFeedback, msg, "info");
+    clearCalculatedOutputs();
+    renderIntersections();
     renderRoads();
     syncGraph();
     handleGraphSelection(null);
@@ -605,31 +612,35 @@ roadForm.addEventListener("submit", (event) => {
   const rawFlow = roadFlowInput.value.trim();
 
   if (!name) {
-    setFeedback(roadFeedback, "Road name cannot be empty.", "error");
+    setFeedback(roadFeedback, "Please enter a name for the road.", "error");
     return;
   }
   if (state.roads.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
-    setFeedback(roadFeedback, `Road '${name}' already exists.`, "error");
+    setFeedback(roadFeedback, `A road named '${name}' already exists.`, "error");
     return;
   }
   if (from_junction === EXTERNAL_NODE && to_junction === EXTERNAL_NODE) {
-    setFeedback(roadFeedback, "A road cannot connect External to External.", "error");
+    setFeedback(roadFeedback, "At least one end of the road must connect to an intersection.", "error");
     return;
   }
   if (from_junction === to_junction) {
-    setFeedback(roadFeedback, `Source and destination cannot be the same junction (${junctionLabel(from_junction)}).`, "error");
+    setFeedback(
+      roadFeedback,
+      `A road cannot start and end at the same intersection (${intersectionLabel(from_junction)}).`,
+      "error"
+    );
     return;
   }
 
   let flow = null;
   if (is_known) {
     if (rawFlow === "") {
-      setFeedback(roadFeedback, "Enter a traffic count for a Known road.", "error");
+      setFeedback(roadFeedback, "Enter the number of vehicles per hour for a Known road.", "error");
       return;
     }
     const parsed = Number(rawFlow);
     if (!Number.isFinite(parsed)) {
-      setFeedback(roadFeedback, `Invalid number '${rawFlow}'.`, "error");
+      setFeedback(roadFeedback, `'${rawFlow}' is not a valid number.`, "error");
       return;
     }
     if (parsed < 0) {
@@ -644,7 +655,7 @@ roadForm.addEventListener("submit", (event) => {
   roadNameInput.value = "";
   roadFlowInput.value = "";
   setFeedback(roadFeedback, `Added road '${name}'.`, "success");
-  clearSolveOutputs();
+  clearCalculatedOutputs();
   renderRoads();
   syncGraph();
 });
@@ -657,7 +668,7 @@ roadsTableBody.addEventListener("input", (event) => {
 
   if (event.target.classList.contains("road-flow-edit")) {
     road.flow = event.target.value;
-    clearSolveOutputs();
+    clearCalculatedOutputs();
     syncGraph();
   }
 });
@@ -671,7 +682,7 @@ roadsTableBody.addEventListener("change", (event) => {
   if (event.target.classList.contains("road-type-edit")) {
     road.is_known = event.target.value === "known";
     if (!road.is_known) road.flow = null;
-    clearSolveOutputs();
+    clearCalculatedOutputs();
     renderRoads();
     syncGraph();
   }
@@ -685,22 +696,22 @@ roadsTableBody.addEventListener("click", (event) => {
   const target = state.roads.find((r) => r.id === rId);
   state.roads = state.roads.filter((r) => r.id !== rId);
   setFeedback(roadFeedback, `Removed road '${target ? target.name : rId}'.`, "info");
-  clearSolveOutputs();
+  clearCalculatedOutputs();
   renderRoads();
   syncGraph();
   handleGraphSelection(null);
 });
 
-// Graph Controls
+// Map Controls
 fitGraphBtn.addEventListener("click", () => graphController.fit());
 relayoutGraphBtn.addEventListener("click", () => graphController.runAutoLayout());
 
-// Solve Traffic Flow
-solveBtn.addEventListener("click", async () => {
-  if (state.junctions.length === 0 || state.roads.length === 0) {
+// Step 3: Calculate Traffic Flow
+calculateBtn.addEventListener("click", async () => {
+  if (state.intersections.length === 0 || state.roads.length === 0) {
     const errs = [];
-    if (state.junctions.length === 0) errs.push("Please add at least one junction before solving.");
-    if (state.roads.length === 0) errs.push("Please add at least one road before solving.");
+    if (state.intersections.length === 0) errs.push("Please add at least one intersection first.");
+    if (state.roads.length === 0) errs.push("Please add at least one road first.");
     showErrors(errs);
     return;
   }
@@ -711,25 +722,25 @@ solveBtn.addEventListener("click", async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        junctions: state.junctions,
+        junctions: state.intersections,
         roads: state.roads,
       }),
     });
     const data = await response.json();
     if (!data.ok) {
-      clearSolveOutputs();
-      showErrors(data.errors || ["Failed to solve network."]);
+      clearCalculatedOutputs();
+      showErrors(data.errors || ["Could not calculate traffic flow. Please check your inputs."]);
       return;
     }
-    renderSolveOutputs(data);
+    renderAllCalculatedOutputs(data);
   } catch (err) {
-    showErrors([`Server request failed: ${err.message}`]);
+    showErrors([`Unable to reach the traffic calculator service: ${err.message}`]);
   } finally {
     setLoading(false);
   }
 });
 
-// Presets & Reset
+// Sample Cities & Reset
 async function loadPresets() {
   try {
     const response = await fetch("/api/presets");
@@ -738,53 +749,54 @@ async function loadPresets() {
     for (const preset of state.presets) {
       const opt = document.createElement("option");
       opt.value = preset.id;
-      opt.textContent = preset.title;
+      opt.textContent = FRIENDLY_PRESET_LABELS[preset.id] || preset.title;
       presetSelect.appendChild(opt);
     }
   } catch (err) {
-    console.error("Failed to load presets", err);
+    console.error("Failed to load sample scenarios", err);
   }
 }
 
 loadPresetBtn.addEventListener("click", () => {
   const chosenId = presetSelect.value;
   if (!chosenId) {
-    setFeedback(junctionFeedback, "Select a sample scenario first.", "info");
+    setFeedback(intersectionFeedback, "Choose a sample city from the list first.", "info");
     return;
   }
   const preset = state.presets.find((p) => p.id === chosenId);
   if (!preset) return;
 
-  state.junctions = preset.junctions.map((j) => ({ ...j }));
+  state.intersections = preset.junctions.map((j) => ({ ...j }));
   state.roads = preset.roads.map((r) => ({ ...r }));
-  state.nextJunctionNum = state.junctions.length + 1;
+  state.nextIntersectionNum = state.intersections.length + 1;
   state.nextRoadNum = state.roads.length + 1;
 
-  setFeedback(junctionFeedback, `Loaded: ${preset.title}`, "success");
+  const friendlyTitle = FRIENDLY_PRESET_LABELS[preset.id] || preset.title;
+  setFeedback(intersectionFeedback, `Loaded ${friendlyTitle}.`, "success");
   setFeedback(roadFeedback, "");
-  clearSolveOutputs();
-  renderJunctions();
+  clearCalculatedOutputs();
+  renderIntersections();
   renderRoads();
   syncGraph(true);
   handleGraphSelection(null);
 });
 
 clearAllBtn.addEventListener("click", () => {
-  state.junctions = [];
+  state.intersections = [];
   state.roads = [];
-  state.nextJunctionNum = 1;
+  state.nextIntersectionNum = 1;
   state.nextRoadNum = 1;
   presetSelect.value = "";
-  setFeedback(junctionFeedback, "Network reset.", "info");
+  setFeedback(intersectionFeedback, "Road network cleared.", "info");
   setFeedback(roadFeedback, "");
-  clearSolveOutputs();
-  renderJunctions();
+  clearCalculatedOutputs();
+  renderIntersections();
   renderRoads();
   syncGraph(true);
   handleGraphSelection(null);
 });
 
-renderJunctions();
+renderIntersections();
 renderRoads();
 syncGraph(true);
 loadPresets();
