@@ -388,7 +388,7 @@ function renderResultsTable(data) {
           typeBadge = '<span class="flow-badge flow-badge-calculated">Calculated</span>';
         }
       } else {
-        flowCell = '<span class="text-danger">No valid solution</span>';
+        flowCell = '<span class="text-white fw-semibold">No valid solution</span>';
         typeBadge = '<span class="flow-badge flow-badge-error">Inconsistent</span>';
       }
 
@@ -463,7 +463,7 @@ function renderSolveOutputs(data) {
     verificationSummary.innerHTML =
       '<span class="flow-badge flow-badge-error">Not Verified (Inconsistent System)</span>';
     verificationTableBody.innerHTML =
-      '<tr><td colspan="5" class="text-center text-danger py-2">Conservation cannot be satisfied simultaneously at all junctions because the linear system has no solution.</td></tr>';
+      '<tr><td colspan="5" class="text-center text-white py-2">Conservation cannot be satisfied simultaneously at all junctions because the linear system has no solution.</td></tr>';
   } else {
     const assignment = data.status === "unique" ? data.unique_solution : data.sample_solution;
     const totals = computeJunctionTotals(assignment);
