@@ -83,6 +83,20 @@ class TestValidationAndSolver(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertTrue(any("zero unknown" in err.lower() for err in res["errors"]))
 
+    def test_simple_two_junction_demo_example(self):
+        """2-junction demo (100 = 60 + x) solves R3 to 40 vehicles/hour with 0 residual."""
+        junctions = [{"id": "J1", "name": "A"}, {"id": "J2", "name": "B"}]
+        roads = [
+            {"id": "R1", "name": "R1", "from_junction": "J2", "to_junction": "J1", "is_known": True, "flow": 100},
+            {"id": "R2", "name": "R2", "from_junction": "J1", "to_junction": "J2", "is_known": True, "flow": 60},
+            {"id": "R3", "name": "R3", "from_junction": "J1", "to_junction": "J2", "is_known": False, "flow": None},
+        ]
+        res = solve_traffic_network(junctions, roads)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], "unique")
+        self.assertAlmostEqual(res["unique_solution"]["R3"], 40.0)
+        self.assertTrue(res["verification"]["is_verified"])
+
     def test_all_demo_presets_solve_as_expected(self):
         expected_statuses = {
             "unique_city_grid": "unique",

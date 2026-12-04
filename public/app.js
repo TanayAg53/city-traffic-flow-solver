@@ -20,6 +20,8 @@ const statIntersections = document.getElementById("statIntersections");
 const statRoads = document.getElementById("statRoads");
 const statUnknowns = document.getElementById("statUnknowns");
 
+const loadDemoBtn = document.getElementById("loadDemoBtn");
+const resetUnknownBtn = document.getElementById("resetUnknownBtn");
 const presetSelect = document.getElementById("presetSelect");
 const loadPresetBtn = document.getElementById("loadPresetBtn");
 const clearAllBtn = document.getElementById("clearAllBtn");
@@ -369,7 +371,7 @@ function renderResultsSection(data) {
   if (data.status === "unique") {
     statusBanner.className = "alert alert-success mb-2";
     statusBanner.innerHTML =
-      "<strong>Traffic successfully calculated!</strong> Every unknown road now has a traffic estimate in vehicles per hour.";
+      "<strong>Traffic flow calculated successfully!</strong> Every unknown road now has a traffic estimate in vehicles per hour.";
     resultsExplanation.textContent =
       "Green rows show newly calculated traffic counts; blue rows show the traffic counts you entered.";
   } else if (data.status === "infinite") {
@@ -756,6 +758,38 @@ async function loadPresets() {
     console.error("Failed to load sample scenarios", err);
   }
 }
+
+loadDemoBtn.addEventListener("click", () => {
+  state.intersections = [
+    { id: "J1", name: "A" },
+    { id: "J2", name: "B" },
+  ];
+  state.roads = [
+    { id: "R1", name: "R1", from_junction: "J2", to_junction: "J1", is_known: true, flow: 100 },
+    { id: "R2", name: "R2", from_junction: "J1", to_junction: "J2", is_known: true, flow: 60 },
+    { id: "R3", name: "R3", from_junction: "J1", to_junction: "J2", is_known: false, flow: null },
+  ];
+  state.nextIntersectionNum = 3;
+  state.nextRoadNum = 4;
+  presetSelect.value = "";
+
+  setFeedback(intersectionFeedback, "Loaded Demo example (R3 is Unknown). Click Calculate Traffic Flow.", "success");
+  setFeedback(roadFeedback, "");
+  clearCalculatedOutputs();
+  renderIntersections();
+  renderRoads();
+  syncGraph(true);
+  handleGraphSelection(null);
+});
+
+resetUnknownBtn.addEventListener("click", () => {
+  clearCalculatedOutputs();
+  syncGraph(false);
+  handleGraphSelection(null);
+  if (state.roads.length > 0) {
+    setFeedback(roadFeedback, "Restored unknown road values. Click Calculate Traffic Flow to recalculate.", "info");
+  }
+});
 
 loadPresetBtn.addEventListener("click", () => {
   const chosenId = presetSelect.value;

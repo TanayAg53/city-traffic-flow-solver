@@ -83,7 +83,7 @@
             style: {
               "width": 2.8,
               "curve-style": "bezier",
-              "control-point-step-size": 36,
+              "control-point-step-size": 54,
               "target-arrow-shape": "triangle",
               "arrow-scale": 1.15,
               "label": "data(label)",
